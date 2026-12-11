@@ -478,18 +478,22 @@ function faceDecals(P, st) {                                // obočí, dolní r
   return S;
 }
 /* řezy obočí od nosu ke spánku: [poloha po délce, výška řezu ×, vystoupení ×]; první řez je zaoblené čelo obočí,
-   od poloviny délky se obočí rychle ztenčuje do ocasu (z profilu: kulatý předek, rovný vršek, tenký ocas) */
-const BROW_SEC = [[-0.07, 0.50, 0.55], [0.0, 1.0, 1.0], [0.30, 0.95, 1.0], [0.55, 0.48, 0.62], [0.80, 0.26, 0.38], [0.92, 0.14, 0.24], [1.0, 0.0, 0.10]];
+   plná část sahá po browShape[0], pak se obočí ztenčuje do ocasu (jeho tloušťku násobí browShape[1]) */
+function browSec(P) {
+  const full = P.browShape[0], tail = P.browShape[1], rest = 1 - full, kh = v => Math.min(0.95, v * tail), kp = v => Math.min(1, v * (0.5 + 0.5 * tail));
+  return [[-0.07, 0.50, 0.55], [0.0, 1.0, 1.0], [full, 0.95, 1.0], [full + 0.36 * rest, kh(0.48), kp(0.62)], [full + 0.71 * rest, kh(0.26), kp(0.38)], [full + 0.89 * rest, kh(0.14), kp(0.24)], [1.0, 0.0, 0.10]];
+}
 function browMesh(M, st, s) {                              // obočí jako vlastní těleso, které sedí na povrchu čela (nezapouští se do hlavy)
   const P = M.P, k = P.chad - 2, r = st.brow + (st[s < 0 ? "browL" : "browR"] || 0), by = P.brow[0] + 0.16 * r - 0.008 * k, fr = (st.frown || 0) + 0.14 * k, t = P.brow[1];
   const ridge = RINGS[3][0][1] + 0.012, Hf = 0.12 * t, zs = (x, y) => hit(M, [s * x, Math.max(y, ridge)]).z, V = [], F = [];
-  for (const [u, kh, kp] of BROW_SEC) {
-    const uc = Math.min(Math.max(u, 0), 1), x = 0.18 + 0.58 * u;
-    const top = uc <= 0.5 ? 0.065 + 0.05 * uc : 0.09 - 0.08 * (uc - 0.5), lift = uc <= 0.5 ? 0.1 * uc : 0.05 - 0.04 * (uc - 0.5), H = Hf * kh;
-    const yt = by + top * t + lift * r - 0.09 * fr * Math.max(0, 1 - 2 * uc) - (u < 0 ? 0.25 * Hf : 0), yb = yt - H, z0 = zs(x, (yt + yb) / 2), h = P.browH * kp;
+  const arch = P.browShape[2], tilt = P.browShape[3], ln = P.browShape[4], sec = browSec(P);       // oblouk ×, sklon vnějšího konce, délka ×
+  for (const [u, kh, kp] of sec) {
+    const uc = Math.min(Math.max(u, 0), 1), x = 0.18 + 0.58 * ln * u;
+    const top = uc <= 0.5 ? 0.065 + 0.05 * arch * uc : 0.065 + 0.025 * arch - 0.08 * arch * (uc - 0.5), lift = uc <= 0.5 ? 0.1 * uc : 0.05 - 0.04 * (uc - 0.5), H = Hf * kh;
+    const yt = by + top * t + tilt * uc + lift * r - 0.09 * fr * Math.max(0, 1 - 2 * uc) - (u < 0 ? 0.25 * Hf : 0), yb = yt - H, z0 = zs(x, (yt + yb) / 2), h = P.browH * kp;
     V.push([s * x, yt, zs(x, yt) - 0.012], [s * x, yt - 0.22 * H, z0 + h], [s * x, yb + 0.30 * H, z0 + h], [s * x, yb, zs(x, yb) - 0.012]);
   }
-  const n = BROW_SEC.length;
+  const n = sec.length;
   for (let i = 0; i < n - 1; i++) { const a = 4 * i, b = 4 * (i + 1); F.push([a, b, b + 1, a + 1], [a + 1, b + 1, b + 2, a + 2], [a + 2, b + 2, b + 3, a + 3]); }
   const m = 4 * (n - 1); F.push([0, 1, 2, 3], [m, m + 3, m + 2, m + 1]);
   const c = [0, 0, 0]; for (const q of V) for (let j = 0; j < 3; j++) c[j] += q[j] / V.length;
@@ -799,7 +803,7 @@ function paint(cv, M, st, yaw, pitch, edge) {
 }
 
 /* ═════════ Ovládání ═════════ */
-const DEF = { chad: 2.5, jaw: JAWS[2].slice(), nose: NOSES[2].slice(), cheek: [0, 0, 0, 0, 0], under: 0, hairMode: 1, hair: [17, 3, 0.08, 6, 1, 1, 1, 0.5], hairShape: [0, 1, 0], eyes: 1, eyeK: 1, brows: 2, browH: 0.07, brow: [0.335, 1], detail: 3, smooth: 0.65, edge: 0.10, light: [-37, 30], shadow: 0.6,
+const DEF = { chad: 2.5, jaw: JAWS[2].slice(), nose: NOSES[2].slice(), cheek: [0, 0, 0, 0, 0], under: 0, hairMode: 1, hair: [17, 3, 0.08, 6, 1, 1, 1, 0.5], hairShape: [0, 1, 0], eyes: 1, eyeK: 1, brows: 2, browH: 0.07, browShape: [0.30, 1, 1, 0, 1], brow: [0.335, 1], detail: 3, smooth: 0.65, edge: 0.10, light: [-37, 30], shadow: 0.6,
   minis: 1, yaw: 0, pitch: 0, blink: 0, mouth: 0, smile: 0.25, browUp: 0, look: 0 };
 let P = JSON.parse(JSON.stringify(DEF));
 try { const s = JSON.parse(localStorage.getItem("hlava3d-v1") || "null"); if (s) P = Object.assign(P, s); } catch (e) {}
@@ -847,7 +851,11 @@ const GROUPS = [
     { k: "eyeK", l: "Velikost očí", min: 0.7, max: 1.4, step: 0.01, d: 2 },
     { seg: "brows", opts: [["Obočí jako 3D prvek", 2], ["Obočí jako nálepka", 1]] },
     { k: "brow.0", l: "Výška obočí", min: 0.27, max: 0.46, step: 0.005, d: 3 }, { k: "brow.1", l: "Tloušťka obočí", min: 0.5, max: 1.8, step: 0.02, d: 2 },
-    { k: "browH", l: "Vystouplost obočí (jen 3D prvek)", min: 0.02, max: 0.22, step: 0.005, d: 3 } ] },
+    { k: "browH", l: "Vystouplost obočí (jen 3D prvek)", min: 0.02, max: 0.22, step: 0.005, d: 3 },
+    { sub: "Tvar obočí (jen 3D prvek)" },
+    { k: "browShape.0", l: "Plná část (kde začíná ocas)", min: 0.1, max: 0.75, step: 0.01, d: 2 }, { k: "browShape.1", l: "Tloušťka ocasu", min: 0.3, max: 2.5, step: 0.05, d: 2 },
+    { k: "browShape.2", l: "Oblouk (0 rovné, víc = klenutější)", min: 0, max: 2.5, step: 0.05, d: 2 }, { k: "browShape.3", l: "Sklon (vnější konec níž … výš)", min: -0.08, max: 0.08, step: 0.005, d: 3 },
+    { k: "browShape.4", l: "Délka obočí", min: 0.75, max: 1.15, step: 0.01, d: 2 } ] },
   { t: "Polygony", items: [
     { k: "detail", l: "Hustota sítě hlavy (1 nejhrubší, 3 ruční síť, 5 nejjemnější)", min: 1, max: 5, step: 1, d: 0 },
     { k: "smooth", l: "Vyhlazení zjemněné sítě (jen úrovně 4 a 5)", min: 0, max: 1, step: 0.01, d: 2 },
@@ -858,6 +866,7 @@ const GROUPS = [
     { k: "browUp", l: "Zdvih obočí", min: -0.5, max: 1, step: 0.01, d: 2, view: true }, { k: "look", l: "Pohled do stran", min: -1, max: 1, step: 0.01, d: 2, view: true } ] },
 ];
 const NEWS = [
+  ["11. 12. 2026", "Obočí má slidery tvaru: kde začíná ocas, jak je tlustý, oblouk, sklon a délka (sekce Oči a obočí)."],
   ["11. 12. 2026", "Obočí má nový tvar: u nosu zaoblené a plné, od poloviny se rychle ztenčuje do ocasu a sedí na čele, místo aby se zapouštělo do hlavy."],
   ["11. 12. 2026", "Návrh jde poslat autorovi jedním klikem přímo ze stránky (sekce Tvůj návrh dole)."],
   ["11. 12. 2026", "Návrh má rozumné meze: přehnané hodnoty stránka označí a takový návrh nepustí dál (jedním tlačítkem je srovná). Návrh od někoho jiného jde vložit a načíst do sliderů."],
@@ -878,7 +887,8 @@ const LIMITS = { "chad": [1.5, 3.6],
   "nose.0": [0, 0.09], "nose.1": [0, 0.12], "nose.2": [1.70, 1.90], "nose.3": [-0.54, -0.36], "nose.4": [-0.66, -0.53], "nose.5": [0.20, 0.31], "nose.6": [0, 0.07],
   "hair.0": [9, 33], "hair.1": [2, 5], "hair.2": [0.03, 0.14], "hair.3": [3, 10], "hair.4": [0.7, 1.35], "hair.5": [0.7, 1.35], "hair.6": [0, 1.6], "hair.7": [0, 1.0],
   "hairShape.0": [-0.15, 0.22], "hairShape.1": [0.88, 1.15], "hairShape.2": [-0.10, 0.20],
-  "eyeK": [0.85, 1.2], "brow.0": [0.30, 0.40], "brow.1": [0.7, 1.4], "browH": [0.03, 0.15] };
+  "eyeK": [0.85, 1.2], "brow.0": [0.30, 0.40], "brow.1": [0.7, 1.4], "browH": [0.03, 0.15],
+  "browShape.0": [0.15, 0.6], "browShape.1": [0.5, 1.8], "browShape.2": [0.3, 1.8], "browShape.3": [-0.04, 0.05], "browShape.4": [0.85, 1.1] };
 /* Kam se návrh posílá na pozadí: Google formulář { url: "https://docs.google.com/forms/d/e/…/formResponse", navrh: "entry.1", jmeno: "entry.2", pozn: "entry.3" };
    null = jen kopírování. Odpovědi padají do tabulky formuláře; přehnané hodnoty se tam filtrují znovu (avatar.py, navrh_problemy). */
 const FORM = { url: "https://docs.google.com/forms/d/e/1FAIpQLScr-savjplqt7ZYyo30QoDJf9i0lClIFRVrH6iZIX6PriAF3Q/formResponse", navrh: "entry.782571816", jmeno: "entry.1565508596", pozn: "entry.1162431528" };
@@ -992,7 +1002,7 @@ function importText(text) {
   const arr = (key, src, n) => { if (!Array.isArray(src) || src.length !== n) return false; const out = src.map((v, i) => num(key + "." + i, v)); if (out.some(v => v === null)) return false; N[key] = out; return true; };
   let hit = 0;
   if (o.hair === 0) { N.hairMode = 0; hit++; } else if (arr("hair", o.hair, 8)) { N.hairMode = 1; N.hair[0] = Math.round(N.hair[0]); N.hair[1] = Math.round(N.hair[1]); N.hair[3] = Math.round(N.hair[3]); hit++; }
-  for (const [key, src, n] of [["hairShape", o.hair_shape, 3], ["brow", o.brow, 2], ["cheek", o.cheek, 5], ["jaw", o.jaw, 7], ["nose", o.nose, 7], ["light", o.light, 2]]) if (arr(key, src, n)) hit++;
+  for (const [key, src, n] of [["hairShape", o.hair_shape, 3], ["brow", o.brow, 2], ["browShape", o.brow_shape, 5], ["cheek", o.cheek, 5], ["jaw", o.jaw, 7], ["nose", o.nose, 7], ["light", o.light, 2]]) if (arr(key, src, n)) hit++;
   for (const [key, src] of [["eyeK", o.eye_k], ["browH", o.brow_h], ["chad", o.chad], ["under", o.under], ["smooth", o.smooth], ["edge", o.edge], ["shadow", o.shadow]]) { const v = num(key, src); if (v !== null) { N[key] = v; hit++; } }
   if ([1, 2, 3, 4, 5].includes(o.eyes)) N.eyes = o.eyes;
   if ([1, 2].includes(o.brows)) N.brows = o.brows;
@@ -1014,7 +1024,7 @@ function updateSend() {
 function exportObj() {
   const r = (v, n = 3) => +(+v).toFixed(n);
   const o = { hair: P.hairMode ? [Math.round(P.hair[0]), Math.round(P.hair[1]), r(P.hair[2]), Math.round(P.hair[3]), r(P.hair[4]), r(P.hair[5]), r(P.hair[6]), r(P.hair[7])] : 0, hair_shape: P.hairShape.map(v => r(v)), eyes: P.eyes, eye_k: r(P.eyeK),
-    brows: P.brows, brow: P.brow.map(v => r(v)), brow_h: r(P.browH), detail: P.detail, smooth: r(P.smooth), chad: r(P.chad), cheek: P.cheek.map(v => r(v)), under: r(P.under), edge: r(P.edge), light: P.light.map(v => r(v)), shadow: r(P.shadow), jaw: P.jaw.map(v => r(v)), nose: P.nose.map(v => r(v)) };
+    brows: P.brows, brow: P.brow.map(v => r(v)), brow_h: r(P.browH), brow_shape: P.browShape.map(v => r(v)), detail: P.detail, smooth: r(P.smooth), chad: r(P.chad), cheek: P.cheek.map(v => r(v)), under: r(P.under), edge: r(P.edge), light: P.light.map(v => r(v)), shadow: r(P.shadow), jaw: P.jaw.map(v => r(v)), nose: P.nose.map(v => r(v)) };
   return o;
 }
 const exportText = () => JSON.stringify(exportObj()).replace(/,"/g, ',\n "').replace(/^\{/, "{\n ").replace(/\}$/, "\n}");
