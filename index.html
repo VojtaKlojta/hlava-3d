@@ -477,19 +477,21 @@ function faceDecals(P, st) {                                // obočí, dolní r
   S.push([bandPts(top, 0.03), LIP]);
   return S;
 }
-function browMesh(M, st, s) {                              // obočí jako vlastní těleso: zkosený hranol na čtyřech tuhých řezech
+/* řezy obočí od nosu ke spánku: [poloha po délce, výška řezu ×, vystoupení ×]; první řez je zaoblené čelo obočí,
+   od poloviny délky se obočí rychle ztenčuje do ocasu (z profilu: kulatý předek, rovný vršek, tenký ocas) */
+const BROW_SEC = [[-0.07, 0.50, 0.55], [0.0, 1.0, 1.0], [0.30, 0.95, 1.0], [0.55, 0.48, 0.62], [0.80, 0.26, 0.38], [0.92, 0.14, 0.24], [1.0, 0.0, 0.10]];
+function browMesh(M, st, s) {                              // obočí jako vlastní těleso, které sedí na povrchu čela (nezapouští se do hlavy)
   const P = M.P, k = P.chad - 2, r = st.brow + (st[s < 0 ? "browL" : "browR"] || 0), by = P.brow[0] + 0.16 * r - 0.008 * k, fr = (st.frown || 0) + 0.14 * k, t = P.brow[1];
-  const top = [[0.18, by + 0.065 * t - 0.09 * fr], [0.50, by + 0.095 * t + 0.05 * r], [0.76, by + 0.01 * t + 0.03 * r]];
-  const bot = [[0.17, by - 0.055 * t - 0.09 * fr], [0.50, by - 0.02 * t + 0.03 * r], [0.76, by + 0.01 * t + 0.03 * r]];
-  const pl = (Q, u) => u <= 0.5 ? lerp2(Q[0], Q[1], u * 2) : lerp2(Q[1], Q[2], u * 2 - 1);
-  const ridge = RINGS[3][0][1] + 0.012, us = [0, 0.5, 0.85, 1], V = [], F = [];
-  for (const u of us) {
-    const tp = pl(top, u), bt = pl(bot, u), x = (tp[0] + bt[0]) / 2, yc = (tp[1] + bt[1]) / 2, hh = Math.max((tp[1] - bt[1]) / 2, 0.012);
-    const zb = hit(M, [s * x, Math.max(yc, ridge)]).z, h = P.browH * (1 - 0.5 * u);
-    V.push([s * x, yc + hh, zb - 0.03], [s * x, yc + 0.55 * hh, zb + h], [s * x, yc - 0.55 * hh, zb + h], [s * x, yc - hh, zb - 0.03]);
+  const ridge = RINGS[3][0][1] + 0.012, Hf = 0.12 * t, zs = (x, y) => hit(M, [s * x, Math.max(y, ridge)]).z, V = [], F = [];
+  for (const [u, kh, kp] of BROW_SEC) {
+    const uc = Math.min(Math.max(u, 0), 1), x = 0.18 + 0.58 * u;
+    const top = uc <= 0.5 ? 0.065 + 0.05 * uc : 0.09 - 0.08 * (uc - 0.5), lift = uc <= 0.5 ? 0.1 * uc : 0.05 - 0.04 * (uc - 0.5), H = Hf * kh;
+    const yt = by + top * t + lift * r - 0.09 * fr * Math.max(0, 1 - 2 * uc) - (u < 0 ? 0.25 * Hf : 0), yb = yt - H, z0 = zs(x, (yt + yb) / 2), h = P.browH * kp;
+    V.push([s * x, yt, zs(x, yt) - 0.012], [s * x, yt - 0.22 * H, z0 + h], [s * x, yb + 0.30 * H, z0 + h], [s * x, yb, zs(x, yb) - 0.012]);
   }
-  for (let i = 0; i < us.length - 1; i++) { const a = 4 * i, b = 4 * (i + 1); F.push([a, b, b + 1, a + 1], [a + 1, b + 1, b + 2, a + 2], [a + 2, b + 2, b + 3, a + 3]); }
-  const n = 4 * (us.length - 1); F.push([0, 1, 2, 3], [n, n + 3, n + 2, n + 1]);
+  const n = BROW_SEC.length;
+  for (let i = 0; i < n - 1; i++) { const a = 4 * i, b = 4 * (i + 1); F.push([a, b, b + 1, a + 1], [a + 1, b + 1, b + 2, a + 2], [a + 2, b + 2, b + 3, a + 3]); }
+  const m = 4 * (n - 1); F.push([0, 1, 2, 3], [m, m + 3, m + 2, m + 1]);
   const c = [0, 0, 0]; for (const q of V) for (let j = 0; j < 3; j++) c[j] += q[j] / V.length;
   return { V, F: orient(V, F, c) };
 }
@@ -797,12 +799,12 @@ function paint(cv, M, st, yaw, pitch, edge) {
 }
 
 /* ═════════ Ovládání ═════════ */
-const DEF = { chad: 2.5, jaw: JAWS[2].slice(), nose: NOSES[2].slice(), cheek: [0, 0, 0, 0, 0], under: 0, hairMode: 1, hair: [17, 3, 0.08, 6, 1, 1, 1, 0.5], hairShape: [0, 1, 0], eyes: 1, eyeK: 1, brows: 2, browH: 0.09, brow: [0.335, 1], detail: 3, smooth: 0.65, edge: 0.10, light: [-37, 30], shadow: 0.6,
+const DEF = { chad: 2.5, jaw: JAWS[2].slice(), nose: NOSES[2].slice(), cheek: [0, 0, 0, 0, 0], under: 0, hairMode: 1, hair: [17, 3, 0.08, 6, 1, 1, 1, 0.5], hairShape: [0, 1, 0], eyes: 1, eyeK: 1, brows: 2, browH: 0.07, brow: [0.335, 1], detail: 3, smooth: 0.65, edge: 0.10, light: [-37, 30], shadow: 0.6,
   minis: 1, yaw: 0, pitch: 0, blink: 0, mouth: 0, smile: 0.25, browUp: 0, look: 0 };
 let P = JSON.parse(JSON.stringify(DEF));
 try { const s = JSON.parse(localStorage.getItem("hlava3d-v1") || "null"); if (s) P = Object.assign(P, s); } catch (e) {}
 if (P.hair.length < 4) P.hair.push(hairSegs(Math.round(P.hair[0])));
-if (P.browH === 0.05) P.browH = 0.09;
+if (P.browH === 0.05 || P.browH === 0.09) P.browH = 0.07;
 for (const v of [1, 1, 1, 0.5].slice(P.hair.length - 4)) P.hair.push(v);
 const GROUPS = [
   { t: "Pohled", open: true, items: [
@@ -856,6 +858,7 @@ const GROUPS = [
     { k: "browUp", l: "Zdvih obočí", min: -0.5, max: 1, step: 0.01, d: 2, view: true }, { k: "look", l: "Pohled do stran", min: -1, max: 1, step: 0.01, d: 2, view: true } ] },
 ];
 const NEWS = [
+  ["11. 12. 2026", "Obočí má nový tvar: u nosu zaoblené a plné, od poloviny se rychle ztenčuje do ocasu a sedí na čele, místo aby se zapouštělo do hlavy."],
   ["11. 12. 2026", "Návrh jde poslat autorovi jedním klikem přímo ze stránky (sekce Tvůj návrh dole)."],
   ["11. 12. 2026", "Návrh má rozumné meze: přehnané hodnoty stránka označí a takový návrh nepustí dál (jedním tlačítkem je srovná). Návrh od někoho jiného jde vložit a načíst do sliderů."],
   ["11. 12. 2026", "Skutečné světlo: nová sekce Světlo (směr, výška, síla stínů). Nos, obočí, vlasy i brada vrhají stín, náhodné rozdíly v odstínu plošek jsou pryč."],
